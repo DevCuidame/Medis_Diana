@@ -2,7 +2,8 @@ import { ProfessionalRepository } from '@repositories/professional.repository.js
 import { UserRepository } from '@repositories/user.repository.js'
 import { hashPassword } from '@utils/index.js'
 import { pool } from '@config/database.js'
-import { provisionDocProfessional, deactivateDocProfessional } from './docProfessionalProvision.service.js'
+import { env } from '@config/env.js'
+import { provisionDocProfessional, deactivateDocProfessional, syncDocLicense } from './docProfessionalProvision.service.js'
 import type {
   ProfessionalPublic,
   CreateProfessionalDTO,
@@ -121,6 +122,16 @@ export const ProfessionalService = {
 
     const updated = await ProfessionalRepository.update(id, dto)
     if (!updated) throw Object.assign(new Error('Profesional no encontrado.'), { statusCode: 404 })
+
+    // El registro médico de Medis es la fuente: si cambió, se refleja en CuidameDoc (que lo imprime en sus documentos).
+    // Best-effort: un fallo allá nunca revierte la edición local.
+    if (dto.medicalRegistrationNumber !== undefined && dto.medicalRegistrationNumber.trim() !== (current.medical_registration_number ?? '').trim()) {
+      const docId = (await ProfessionalRepository.getDocProfessionalId(id)) ?? (current.email === env.DOC_DIANA_EMAIL ? env.DOC_HEAD_PROFESSIONAL_ID : null)
+      if (docId) {
+        const sync = await syncDocLicense(docId, dto.medicalRegistrationNumber)
+        if (!sync.ok) console.error(`❌ No se pudo sincronizar el registro médico con CuidameDoc (profesional ${docId}):`, sync.error)
+      }
+    }
     return updated
   },
 

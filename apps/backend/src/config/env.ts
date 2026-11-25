@@ -18,6 +18,8 @@ interface Env {
   DOC_API_URL: string;
   DOC_DIANA_EMAIL: string;
   DOC_DIANA_PASSWORD: string;
+  /** professional_id de Diana (la cabeza del sitio) en CuidameDoc: su registro médico se sincroniza ahí. */
+  DOC_HEAD_PROFESSIONAL_ID: number;
   DIANA_INTERNAL_API_KEY: string;
 }
 
@@ -47,5 +49,6 @@ export const env: Env = {
   DOC_API_URL: process.env.DOC_API_URL || 'https://doc-api.cuidame.tech/api',
   DOC_DIANA_EMAIL: process.env.DOC_DIANA_EMAIL || '',
   DOC_DIANA_PASSWORD: process.env.DOC_DIANA_PASSWORD || '',
+  DOC_HEAD_PROFESSIONAL_ID: Number(process.env.DOC_HEAD_PROFESSIONAL_ID || 12),
   DIANA_INTERNAL_API_KEY: process.env.DIANA_INTERNAL_API_KEY || '',
 };
