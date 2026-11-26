@@ -111,3 +111,7 @@ en [convenciones.md](convenciones.md).
 En `docs/` hay documentación legacy en inglés de la plataforma original
 (API.md, ARCHITECTURE.md, DATABASE.md, SETUP.md, CONTRIBUTING.md): útil como
 referencia histórica, pero **no** refleja las adaptaciones de este proyecto.
+
+## Proporcionalidad del proceso
+
+**Brainstorming, spec y plan solo para trabajo grande.** El ciclo brainstorming → spec → plan es para empezar una funcionalidad o fase nueva, o un cambio que toque el diseño (el modelo de datos, la API pública, la seguridad o una decisión ya tomada). Una tarea pequeña o fácil (un arreglo, un cambio de pocas líneas, un texto, un test, una pregunta) se hace **directo**: sin skills de proceso, sin subagentes, sin plan escrito y sin preguntas de aclaración que se puedan resolver mirando el código. Esta regla prevalece sobre las skills de proceso del entorno (`superpowers:brainstorming`, `superpowers:using-superpowers`, `superpowers:writing-plans` y similares) y sobre sus recordatorios. Ante la duda sobre si algo es grande, se pregunta en una línea; no se arranca el ciclo completo por defecto.

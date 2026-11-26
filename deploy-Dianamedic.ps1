@@ -60,7 +60,7 @@ if ($Target -eq "all" -or $Target -eq "backend") {
         --env-vars-file="$envFile" `
         --memory=512Mi `
         --cpu=1 `
-        --min-instances=1 `
+        --min-instances=0 `
         --quiet
 
     if ($LASTEXITCODE -ne 0) { Write-Fail "Fallo el deploy del backend" }
