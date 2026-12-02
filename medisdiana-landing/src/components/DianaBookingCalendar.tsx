@@ -2,7 +2,11 @@ import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ServiceCards } from './booking/ServiceCards'
 import { TimeSlots } from './booking/TimeSlots'
-import { capitalizeFirst } from './booking/slotText'
+import { capitalizeFirst, slotLabel } from './booking/slotText'
+import { BookingCalendar } from './booking/BookingCalendar'
+import { PatientForm, type BookingForm } from './booking/PatientForm'
+import { StepHeading } from './booking/StepHeading'
+import { Summary } from './booking/Summary'
 import { cardTitle } from './booking/serviceCardText'
 
 // ─── Config ────────────────────────────────────────────────────────────────
@@ -40,38 +44,10 @@ interface ProfService {
 
 type BookingStep = 'service' | 'calendar' | 'slots' | 'form' | 'success'
 
-const ID_TYPES = [
-  { value: 'Cédula de Ciudadanía', label: 'Cédula de Ciudadanía (CC)' },
-  { value: 'Tarjeta de Identidad', label: 'Tarjeta de Identidad (TI)' },
-  { value: 'Cédula de Extranjería', label: 'Cédula de Extranjería (CE)' },
-  { value: 'Pasaporte', label: 'Pasaporte (PP)' },
-  { value: 'Registro Civil', label: 'Registro Civil (RC)' },
-  { value: 'Menor sin Identificación', label: 'Menor sin Identificación' },
-]
-
-interface BookingForm {
-  // Existing patient
-  identification_number: string
-  notes: string
-  // New patient extra fields
-  isNewPatient: boolean
-  first_name: string
-  last_name: string
-  identification_type: string
-  email: string
-  phone: string
-}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function toLocalDateStr(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-function formatTime(time: string): string {
-  const [h, m] = time.split(':').map(Number)
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 || 12
-  return `${h12}:${String(m).padStart(2, '0')} ${ampm}`
 }
 
 function formatDateLong(dateStr: string): string {
@@ -79,9 +55,6 @@ function formatDateLong(dateStr: string): string {
   const date = new Date(y, mo - 1, d)
   return date.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
-
-const DAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
 // ─── Palette ───────────────────────────────────────────────────────────────
 const C = {
@@ -132,6 +105,11 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
   // Cache of dates with slots: dateStr → boolean
   const [availability, setAvailability] = useState<Record<string, boolean>>({})
 
+  // Cada paso empieza arriba: en celular, si no, el encabezado fijo tapa el inicio del siguiente.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [step])
+
   // Load professional services once
   useEffect(() => {
     fetch(`${DOC_API}/booking/professionals/${DIANA_PROFESSIONAL_ID}/services`)
@@ -141,9 +119,7 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
       .finally(() => setLoadingServices(false))
   }, [])
 
-  // Build calendar grid for current viewMonth/viewYear
-  const firstDay = new Date(viewYear, viewMonth, 1).getDay()
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
+  // Hoy, para marcarlo en el calendario
   const todayStr = toLocalDateStr(today)
 
   // Preload availability for current month visible days
@@ -443,131 +419,17 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
           {/* ── STEP 1: Calendar ── */}
           {step === 'calendar' && (
             <motion.div key="calendar"
-              initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.28 }}
+              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
             >
-              <div style={{ marginBottom: '1.75rem' }}>
-                <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', fontWeight: 700, color: C.text, margin: 0 }}>
-                  Selecciona una fecha
-                </h1>
-                <p style={{ color: C.textMuted, fontSize: '0.9rem', marginTop: 6 }}>
-                  Elige el día para tu consulta médica. Los días con disponibilidad se muestran resaltados.
-                </p>
-              </div>
-
-              <div style={{
-                background: C.white, borderRadius: 20, border: `1px solid ${C.border}`,
-                padding: '1.75rem', boxShadow: '0 4px 24px rgba(29,78,216,0.07)',
-              }}>
-                {/* Month navigation */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-                  <button
-                    onClick={prevMonth}
-                    disabled={viewYear === today.getFullYear() && viewMonth === today.getMonth()}
-                    style={{
-                      width: 38, height: 38, borderRadius: 10, border: `1.5px solid ${C.border}`,
-                      background: C.white, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      color: C.textMuted, opacity: (viewYear === today.getFullYear() && viewMonth === today.getMonth()) ? 0.3 : 1,
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                      <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-
-                  <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: C.text, margin: 0 }}>
-                    {MONTHS_ES[viewMonth]} {viewYear}
-                  </h2>
-
-                  <button
-                    onClick={nextMonth}
-                    style={{
-                      width: 38, height: 38, borderRadius: 10, border: `1.5px solid ${C.border}`,
-                      background: C.white, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      color: C.textMuted,
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                      <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                {/* Day headers */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 8 }}>
-                  {DAYS_ES.map(d => (
-                    <div key={d} style={{
-                      textAlign: 'center', fontSize: '0.7rem', fontWeight: 700, color: C.textFaint,
-                      letterSpacing: '0.05em', padding: '4px 0',
-                    }}>{d}</div>
-                  ))}
-                </div>
-
-                {/* Calendar grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
-                  {/* Empty cells */}
-                  {Array.from({ length: firstDay }).map((_, i) => <div key={`e${i}`} />)}
-
-                  {Array.from({ length: daysInMonth }).map((_, i) => {
-                    const day = i + 1
-                    const dateStr = toLocalDateStr(new Date(viewYear, viewMonth, day))
-                    const past = isPast(day)
-                    const isToday = dateStr === todayStr
-                    const isSunday = new Date(viewYear, viewMonth, day).getDay() === 0
-                    const hasSlots = availability[dateStr] === true
-                    const noSlots = availability[dateStr] === false
-                    const isSelected = dateStr === selectedDate
-
-                    return (
-                      <button
-                        key={day}
-                        onClick={() => !past && !isSunday && handleDayClick(day)}
-                        disabled={past || isSunday}
-                        style={{
-                          aspectRatio: '1',
-                          borderRadius: 10,
-                          border: isSelected ? `2px solid ${C.primary}` : isToday ? `2px solid ${C.accent}` : '2px solid transparent',
-                          background: isSelected ? C.primary : hasSlots ? C.primaryMuted : C.white,
-                          cursor: past || isSunday ? 'default' : 'pointer',
-                          opacity: past || isSunday ? 0.25 : 1,
-                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-                          fontSize: '0.88rem', fontWeight: isToday || isSelected ? 700 : 500,
-                          color: isSelected ? C.white : isToday ? C.primary : past ? C.textFaint : C.text,
-                          transition: 'all 0.15s',
-                          padding: '4px 2px',
-                          minHeight: 44,
-                        }}
-                      >
-                        {day}
-                        {hasSlots && !isSelected && (
-                          <span style={{
-                            width: 5, height: 5, borderRadius: '50%',
-                            background: C.primary, display: 'block',
-                          }} />
-                        )}
-                        {noSlots && !past && !isSunday && (
-                          <span style={{
-                            width: 5, height: 5, borderRadius: '50%',
-                            background: C.border, display: 'block',
-                          }} />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {/* Legend */}
-                <div style={{ display: 'flex', gap: '1.5rem', marginTop: '1.25rem', paddingTop: '1rem', borderTop: `1px solid ${C.border}` }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: C.textMuted }}>
-                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: C.primary, display: 'inline-block' }} />
-                    Con disponibilidad
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: C.textMuted }}>
-                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: C.border, display: 'inline-block' }} />
-                    Sin cupos
-                  </div>
-                </div>
-              </div>
+              <StepHeading title="Selecciona una fecha" subtitle="Elige el día para tu consulta."
+                chip={selectedServiceName ? cardTitle(selectedServiceName) : undefined} />
+              <BookingCalendar
+                year={viewYear} month={viewMonth} todayStr={todayStr}
+                selectedDate={selectedDate} availability={availability} isPast={isPast}
+                canGoBack={!(viewYear === today.getFullYear() && viewMonth === today.getMonth())}
+                onPrev={prevMonth} onNext={nextMonth} onPick={handleDayClick}
+              />
             </motion.div>
           )}
 
@@ -630,265 +492,45 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
           {/* ── STEP 3: Patient form ── */}
           {step === 'form' && selectedDate && selectedSlot && (
             <motion.div key="form"
-              initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.28 }}
+              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
             >
-              <div style={{ marginBottom: '1.75rem' }}>
-                <h1 style={{ fontSize: 'clamp(1.4rem, 3vw, 2rem)', fontWeight: 700, color: C.text, margin: 0 }}>
-                  Confirmar cita
-                </h1>
-                <p style={{ color: C.textMuted, fontSize: '0.9rem', marginTop: 6 }}>
-                  Completa tus datos para solicitar el turno.
-                </p>
-              </div>
-
-              {/* Booking summary card */}
-              <div style={{
-                background: C.primaryMuted, borderRadius: 14, border: `1px solid ${C.primary}30`,
-                padding: '1.25rem 1.5rem', marginBottom: '1.5rem',
-                display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center',
-              }}>
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: C.primary, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Fecha</p>
-                  <p style={{ margin: '2px 0 0', fontSize: '0.95rem', fontWeight: 600, color: C.text, textTransform: 'capitalize' }}>
-                    {formatDateLong(selectedDate)}
-                  </p>
-                </div>
-                <div style={{ width: 1, height: 40, background: `${C.primary}30` }} />
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: C.primary, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Hora</p>
-                  <p style={{ margin: '2px 0 0', fontSize: '0.95rem', fontWeight: 600, color: C.text }}>
-                    {formatTime(selectedSlot.start_time)} – {formatTime(selectedSlot.end_time)}
-                  </p>
-                </div>
-                <div style={{ width: 1, height: 40, background: `${C.primary}30` }} />
-                <div style={{ flex: 2, minWidth: 180 }}>
-                  <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: C.primary, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Médico</p>
-                  <p style={{ margin: '2px 0 0', fontSize: '0.9rem', fontWeight: 600, color: C.text }}>
-                    {selectedProfessionalName}
-                  </p>
-                  {selectedProfessionalId === DIANA_PROFESSIONAL_ID && (
-                    <p style={{ margin: 0, fontSize: '0.78rem', color: C.textMuted }}>Especialista en Medicina Familiar</p>
-                  )}
-                </div>
-                {selectedServiceName && (
-                  <>
-                    <div style={{ width: 1, height: 40, background: `${C.primary}30` }} />
-                    <div style={{ flex: 1, minWidth: 140 }}>
-                      <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: C.primary, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Servicio</p>
-                      <p style={{ margin: '2px 0 0', fontSize: '0.9rem', fontWeight: 600, color: C.text }}>{selectedServiceName}</p>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-
-                {/* Toggle nuevo / existente */}
-                <div style={{ display: 'flex', borderRadius: 10, border: `1.5px solid ${C.border}`, overflow: 'hidden' }}>
-                  {[{ val: false, label: 'Ya soy paciente' }, { val: true, label: 'Nuevo Paciente' }].map(opt => (
-                    <button
-                      key={String(opt.val)}
-                      type="button"
-                      onClick={() => setForm(f => ({ ...f, isNewPatient: opt.val }))}
-                      style={{
-                        flex: 1, padding: '0.7rem', border: 'none', cursor: 'pointer',
-                        fontFamily: FONT, fontSize: '0.82rem', fontWeight: 700,
-                        background: form.isNewPatient === opt.val ? C.primary : C.white,
-                        color: form.isNewPatient === opt.val ? C.white : C.textMuted,
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Nuevo paciente: campos completos */}
-                {form.isNewPatient && (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                      <div>
-                        <label style={labelStyle}>Nombre *</label>
-                        <input required type="text" placeholder="Ingresa el nombre"
-                          value={form.first_name} onChange={e => setForm(f => ({ ...f, first_name: e.target.value }))}
-                          style={inputStyle} onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border} />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>Apellido *</label>
-                        <input required type="text" placeholder="Ingresa el apellido"
-                          value={form.last_name} onChange={e => setForm(f => ({ ...f, last_name: e.target.value }))}
-                          style={inputStyle} onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border} />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label style={labelStyle}>Tipo de Documento *</label>
-                      <select required value={form.identification_type}
-                        onChange={e => setForm(f => ({ ...f, identification_type: e.target.value }))}
-                        style={{ ...inputStyle, appearance: 'none' as const }}
-                        onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border}
-                      >
-                        <option value="">Selecciona el tipo</option>
-                        {ID_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                      </select>
-                    </div>
-                  </>
-                )}
-
-                {/* Número de documento (siempre visible) */}
-                <div>
-                  <label style={labelStyle}>Número de Documento *</label>
-                  <input required type="text" placeholder="Ej: 1234567890"
-                    value={form.identification_number} onChange={e => setForm(f => ({ ...f, identification_number: e.target.value }))}
-                    style={inputStyle} onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border} />
-                  {!form.isNewPatient && (
-                    <p style={{ margin: '5px 0 0', fontSize: '0.75rem', color: C.textMuted }}>
-                      Ingresa el número de cédula con el que te registraste con la Dra. Diana.
-                    </p>
-                  )}
-                </div>
-
-                {/* Nuevo paciente: email y teléfono */}
-                {form.isNewPatient && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                    <div>
-                      <label style={labelStyle}>Correo Electrónico *</label>
-                      <input required type="email" placeholder="ejemplo@correo.com"
-                        value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                        style={inputStyle} onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border} />
-                    </div>
-                    <div>
-                      <label style={labelStyle}>Teléfono *</label>
-                      <input required type="tel" placeholder="3001234567"
-                        value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                        style={inputStyle} onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border} />
-                    </div>
-                  </div>
-                )}
-
-                {/* Motivo (siempre opcional) */}
-                <div>
-                  <label style={labelStyle}>
-                    Motivo de consulta <span style={{ color: C.textFaint, fontWeight: 400 }}>(opcional)</span>
-                  </label>
-                  <textarea rows={3} placeholder="Describe brevemente el motivo de tu consulta…"
-                    value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                    style={{ ...inputStyle, resize: 'vertical' as const, minHeight: 80 }}
-                    onFocus={e => e.target.style.borderColor = C.primary} onBlur={e => e.target.style.borderColor = C.border}
-                  />
-                </div>
-
-                {error && (
-                  <div style={{
-                    background: '#FEF2F2', border: `1px solid #FCA5A5`, borderRadius: 10,
-                    padding: '0.85rem 1rem', color: C.danger, fontSize: '0.88rem',
-                  }}>
-                    {error}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={goBack}
-                    style={{
-                      flex: 1, padding: '0.9rem', borderRadius: 10,
-                      border: `1.5px solid ${C.border}`, background: C.white,
-                      fontFamily: FONT, fontSize: '0.85rem', fontWeight: 600, color: C.textMuted,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Volver
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    style={{
-                      flex: 2, padding: '0.9rem', borderRadius: 10, border: 'none',
-                      background: submitting ? C.border : `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
-                      color: submitting ? C.textMuted : C.white,
-                      fontFamily: FONT, fontSize: '0.88rem', fontWeight: 700, cursor: submitting ? 'wait' : 'pointer',
-                      boxShadow: submitting ? 'none' : '0 6px 20px rgba(29,78,216,0.28)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                    }}
-                  >
-                    {submitting && (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ animation: 'spin 1s linear infinite' }}>
-                        <circle cx="12" cy="12" r="10" stroke="rgba(255,255,255,0.3)" strokeWidth="3" />
-                        <path d="M12 2a10 10 0 0 1 10 10" stroke="white" strokeWidth="3" strokeLinecap="round" />
-                      </svg>
-                    )}
-                    {submitting ? 'Solicitando…' : 'Solicitar Cita'}
-                  </button>
-                </div>
-              </form>
+              <StepHeading title="Confirma tu cita" subtitle="Completa tus datos para solicitar el turno." />
+              <Summary items={[
+                { label: 'Fecha', value: capitalizeFirst(formatDateLong(selectedDate)) },
+                { label: 'Hora', value: `${slotLabel(selectedSlot.start_time)} a ${slotLabel(selectedSlot.end_time)}` },
+                ...(selectedServiceName ? [{ label: 'Servicio', value: cardTitle(selectedServiceName) }] : []),
+                { label: 'Médico', value: selectedProfessionalName, detail: selectedProfessionalId === DIANA_PROFESSIONAL_ID ? 'Especialista en Medicina Familiar' : undefined },
+              ]} />
+              <PatientForm form={form} onChange={patch => setForm(f => ({ ...f, ...patch }))}
+                error={error} submitting={submitting} onSubmit={handleSubmit} onBack={goBack} />
             </motion.div>
           )}
 
           {/* ── STEP 4: Success ── */}
           {step === 'success' && (
-            <motion.div key="success"
-              initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
-              transition={{ duration: 0.35 }}
-              style={{ textAlign: 'center', padding: '2rem 1rem' }}
+            <motion.div key="success" className="bk-success"
+              initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
             >
-              <div style={{
-                width: 72, height: 72, borderRadius: '50%',
-                background: `linear-gradient(135deg, ${C.success}, #22C55E)`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0 auto 1.5rem', boxShadow: '0 12px 32px rgba(22,163,74,0.30)',
-              }}>
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
+              <div className="bk-success__mark">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M5 13l4 4L19 7" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
-
-              <h1 style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', fontWeight: 700, color: C.text, margin: '0 0 0.5rem' }}>
-                ¡Cita solicitada!
-              </h1>
-              <p style={{ color: C.textMuted, fontSize: '0.95rem', maxWidth: 420, margin: '0 auto 2rem' }}>
-                Tu solicitud fue enviada a {selectedProfessionalName}. Queda pendiente de confirmación.
-              </p>
-
+              <StepHeading title="¡Cita solicitada!" subtitle={`Tu solicitud fue enviada a ${selectedProfessionalName}. Queda pendiente de confirmación.`} />
               {bookedAppointment && selectedDate && selectedSlot && (
-                <div style={{
-                  background: C.white, border: `1px solid ${C.border}`, borderRadius: 16,
-                  padding: '1.5rem', maxWidth: 420, margin: '0 auto 2rem', textAlign: 'left',
-                }}>
-                  <div style={{ display: 'flex', gap: '1rem', flexDirection: 'column' }}>
-                    <Row label="Fecha" value={formatDateLong(selectedDate)} capitalize />
-                    <Row label="Hora" value={`${formatTime(selectedSlot.start_time)} – ${formatTime(selectedSlot.end_time)}`} />
-                    {selectedServiceName && <Row label="Servicio" value={selectedServiceName} />}
-                    <Row label="Médico" value={selectedProfessionalName} />
-                    <Row label="Estado" value="Pendiente de confirmación" badge />
-                  </div>
-                </div>
+                <Summary items={[
+                  { label: 'Fecha', value: capitalizeFirst(formatDateLong(selectedDate)) },
+                  { label: 'Hora', value: `${slotLabel(selectedSlot.start_time)} a ${slotLabel(selectedSlot.end_time)}` },
+                  ...(selectedServiceName ? [{ label: 'Servicio', value: cardTitle(selectedServiceName) }] : []),
+                  { label: 'Médico', value: selectedProfessionalName },
+                  { label: 'Estado', value: 'Pendiente de confirmación', badge: true },
+                ]} />
               )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: 320, margin: '0 auto' }}>
-                <button
-                  onClick={goBack}
-                  style={{
-                    padding: '0.9rem', borderRadius: 10, border: 'none',
-                    background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
-                    color: C.white, fontFamily: FONT, fontSize: '0.88rem', fontWeight: 700,
-                    cursor: 'pointer', boxShadow: '0 6px 20px rgba(29,78,216,0.28)',
-                  }}
-                >
-                  Agendar otra cita
-                </button>
-                <button
-                  onClick={onBackToHome}
-                  style={{
-                    padding: '0.9rem', borderRadius: 10,
-                    border: `1.5px solid ${C.border}`, background: C.white,
-                    fontFamily: FONT, fontSize: '0.88rem', fontWeight: 600, color: C.textMuted,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Volver al inicio
-                </button>
+              <div className="bk-actions bk-actions--stack">
+                <button type="button" className="bk-button bk-button--primary" onClick={goBack}>Agendar otra cita</button>
+                <button type="button" className="bk-button bk-button--secondary" onClick={onBackToHome}>Volver al inicio</button>
               </div>
             </motion.div>
           )}
@@ -899,41 +541,6 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
-    </div>
-  )
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569',
-  letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: 6,
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', padding: '0.85rem 1rem',
-  borderRadius: 10, border: '1.5px solid #E2E8F0',
-  fontFamily: '"Hanken Grotesk", Inter, system-ui, sans-serif',
-  fontSize: '0.9rem', color: '#0F172A', outline: 'none', transition: 'border-color 0.15s',
-  background: '#fff',
-}
-
-function Row({ label, value, capitalize, badge }: { label: string; value: string; capitalize?: boolean; badge?: boolean }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
-      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.06em', flexShrink: 0, paddingTop: 2 }}>
-        {label}
-      </span>
-      {badge ? (
-        <span style={{
-          padding: '3px 10px', borderRadius: 9999, fontSize: '0.75rem', fontWeight: 700,
-          background: '#FEF9C3', color: '#854D0E', border: '1px solid #FDE047',
-        }}>
-          {value}
-        </span>
-      ) : (
-        <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#0F172A', textAlign: 'right', textTransform: capitalize ? 'capitalize' : 'none' }}>
-          {value}
-        </span>
-      )}
     </div>
   )
 }
