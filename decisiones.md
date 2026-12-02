@@ -81,3 +81,5 @@ Se deshace en parte la regla del 2026-09-09 ("solo los comerciales publican"): u
 ## Tarjetas de servicio del agendamiento (2026-12-02)
 
 El paso "¿Qué tipo de consulta necesitas?" usa `medisdiana-landing/src/components/booking/ServiceCards.tsx`: tarjetas iguales y centradas (4/2/1 por fila, última fila al centro), descripción recortada a 4 líneas con "Leer más" solo si no cabe, y el nombre del médico solo cuando no es la Dra. Diana. La ficha técnica RIPS ("01 | Modalidad: …") se muestra en lenguaje de paciente (`serviceCardText.ts`; pruebas: `npx tsx --test src/components/booking/serviceCardText.test.ts`).
+
+El paso "Elige un horario" sigue el mismo criterio: `booking/TimeSlots.tsx`, botones iguales y centrados, agrupados en Mañana/Tarde/Noche, con el servicio elegido visible (pruebas: `slotText.test.ts`).

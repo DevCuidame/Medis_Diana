@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ServiceCards } from './booking/ServiceCards'
+import { TimeSlots } from './booking/TimeSlots'
+import { capitalizeFirst } from './booking/slotText'
+import { cardTitle } from './booking/serviceCardText'
 
 // ─── Config ────────────────────────────────────────────────────────────────
 // En dev pasa por el proxy de Vite (evita CORS de doc-api contra localhost).
@@ -574,13 +577,18 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
               initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.28 }}
             >
-              <div style={{ marginBottom: '1.75rem' }}>
-                <h1 style={{ fontSize: 'clamp(1.4rem, 3vw, 2rem)', fontWeight: 700, color: C.text, margin: 0 }}>
+              <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
+                <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', fontWeight: 700, color: C.text, margin: 0 }}>
                   Elige un horario
                 </h1>
-                <p style={{ color: C.textMuted, fontSize: '0.9rem', marginTop: 6, textTransform: 'capitalize' }}>
-                  {formatDateLong(selectedDate)}
+                <p style={{ color: C.textMuted, fontSize: '0.95rem', marginTop: 6 }}>
+                  {capitalizeFirst(formatDateLong(selectedDate))}
                 </p>
+                {selectedServiceName && (
+                  <p style={{ display: 'inline-block', margin: '0.5rem 0 0', padding: '0.35rem 0.9rem', borderRadius: 999, background: C.primaryMuted, color: C.primary, fontSize: '0.82rem', fontWeight: 700 }}>
+                    {cardTitle(selectedServiceName)}
+                  </p>
+                )}
               </div>
 
               {loadingSlots ? (
@@ -607,32 +615,14 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
                   </button>
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.75rem' }}>
-                  {visibleSlots.map((slot, i) => (
-                    <button
-                      key={i}
-                      onClick={() => handleSlotSelect(slot)}
-                      disabled={!slot.available}
-                      style={{
-                        padding: '0.9rem 0.5rem',
-                        borderRadius: 12,
-                        border: `2px solid ${slot.available ? C.primary : C.border}`,
-                        background: slot.available ? C.primaryMuted : '#F8FAFC',
-                        cursor: slot.available ? 'pointer' : 'default',
-                        opacity: slot.available ? 1 : 0.4,
-                        fontFamily: FONT, fontSize: '0.9rem', fontWeight: 700,
-                        color: slot.available ? C.primary : C.textFaint,
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      {formatTime(slot.start_time)}
-                      {!slot.available && (
-                        <span style={{ fontSize: '0.65rem', fontWeight: 500, color: C.textFaint }}>Ocupado</span>
-                      )}
+                <>
+                  <TimeSlots slots={visibleSlots} onSelect={handleSlotSelect} />
+                  <p style={{ textAlign: 'center', marginTop: '1rem' }}>
+                    <button type="button" onClick={goBack} style={{ minHeight: 44, color: C.primary, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem', fontFamily: FONT, textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      Elegir otra fecha
                     </button>
-                  ))}
-                </div>
+                  </p>
+                </>
               )}
             </motion.div>
           )}
