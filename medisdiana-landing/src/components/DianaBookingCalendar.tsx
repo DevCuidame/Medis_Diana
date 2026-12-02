@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { ServiceCards } from './booking/ServiceCards'
 
 // ─── Config ────────────────────────────────────────────────────────────────
 // En dev pasa por el proxy de Vite (evita CORS de doc-api contra localhost).
@@ -345,7 +346,7 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
           <div style={{ flex: 1, textAlign: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               <span style={{
-                width: 32, height: 32, borderRadius: '50%',
+                width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
                 background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
@@ -361,7 +362,8 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
             </div>
           </div>
 
-          <div style={{ width: 80 }} />
+          {/* Contrapeso del botón de volver; en celular se encoge para que el nombre no se parta en 3 líneas */}
+          <div style={{ width: 'clamp(0px, calc(20vw - 70px), 80px)' }} />
         </div>
       </header>
 
@@ -374,7 +376,7 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
         />
       </div>
 
-      <div style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.25rem 4rem' }}>
+      <div style={{ maxWidth: step === 'service' ? 1200 : 900, margin: '0 auto', padding: '2rem 1.25rem 4rem' }}>
         <AnimatePresence mode="wait">
 
           {/* ── STEP 0: Service selection ── */}
@@ -383,8 +385,8 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
               initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.28 }}
             >
-              <div style={{ marginBottom: '1.75rem' }}>
-                <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', fontWeight: 700, color: C.text, margin: 0 }}>
+              <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
+                <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', fontWeight: 700, color: C.text, margin: 0, textWrap: 'balance' }}>
                   ¿Qué tipo de consulta necesitas?
                 </h1>
                 <p style={{ color: C.textMuted, fontSize: '0.9rem', marginTop: 6 }}>
@@ -419,72 +421,18 @@ export default function DianaBookingCalendar({ onBackToHome }: DianaBookingCalen
                   </button>
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '1rem' }}>
-                  {services.map(svc => (
-                    <button
-                      key={svc.prof_service_id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedServiceId(svc.prof_service_id)
-                        setSelectedServiceName(svc.name)
-                        setSelectedProfessionalId(svc.professional_id)
-                        setSelectedProfessionalName(doctorLabel(svc.professional_id, svc.professional_name))
-                        setStep('calendar')
-                      }}
-                      style={{
-                        background: C.white, borderRadius: 16,
-                        border: `2px solid ${selectedServiceId === svc.prof_service_id ? C.primary : C.border}`,
-                        padding: '1.25rem 1.5rem', textAlign: 'left',
-                        cursor: 'pointer', fontFamily: FONT,
-                        boxShadow: '0 2px 12px rgba(29,78,216,0.06)',
-                        transition: 'all 0.18s',
-                        display: 'flex', flexDirection: 'column', gap: '0.5rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <span style={{
-                          width: 38, height: 38, borderRadius: 10, flexShrink: 0,
-                          background: `linear-gradient(135deg, ${C.primary}15, ${C.accent}20)`,
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                            <path d="M9 12l2 2 4-4" stroke={C.primary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                            <circle cx="12" cy="12" r="10" stroke={C.primary} strokeWidth="1.8" />
-                          </svg>
-                        </span>
-                        <span style={{ fontSize: '0.95rem', fontWeight: 700, color: C.text }}>{svc.name}</span>
-                      </div>
-
-                      {svc.description && (
-                        <p style={{ margin: 0, fontSize: '0.8rem', color: C.textMuted, lineHeight: 1.45, paddingLeft: 50 }}>
-                          {svc.description}
-                        </p>
-                      )}
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', paddingLeft: 50 }}>
-                        <span style={{
-                          fontSize: '0.72rem', fontWeight: 700, color: C.primary,
-                          background: C.primaryMuted, borderRadius: 6, padding: '2px 8px',
-                        }}>
-                          {svc.duration_minutes} min
-                        </span>
-                        <span style={{ fontSize: '0.72rem', color: C.textFaint, fontWeight: 500, textTransform: 'capitalize' }}>
-                          {svc.category === 'consultation' ? 'Consulta' : svc.category === 'therapy' ? 'Terapia' : svc.category}
-                        </span>
-                      </div>
-
-                      <div style={{ paddingLeft: 50, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                          <path d="M12 12c2.5 0 4.5-2 4.5-4.5S14.5 3 12 3 7.5 5 7.5 7.5 9.5 12 12 12Z" stroke={C.textFaint} strokeWidth="1.8" />
-                          <path d="M4 21c0-3.9 3.6-7 8-7s8 3.1 8 7" stroke={C.textFaint} strokeWidth="1.8" strokeLinecap="round" />
-                        </svg>
-                        <span style={{ fontSize: '0.74rem', color: C.textMuted, fontWeight: 600 }}>
-                          {doctorLabel(svc.professional_id, svc.professional_name)}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                <ServiceCards
+                  services={services}
+                  selectedId={selectedServiceId}
+                  otherDoctor={svc => (svc.professional_id === DIANA_PROFESSIONAL_ID ? null : doctorLabel(svc.professional_id, svc.professional_name))}
+                  onSelect={svc => {
+                    setSelectedServiceId(svc.prof_service_id)
+                    setSelectedServiceName(svc.name)
+                    setSelectedProfessionalId(svc.professional_id)
+                    setSelectedProfessionalName(doctorLabel(svc.professional_id, svc.professional_name))
+                    setStep('calendar')
+                  }}
+                />
               )}
             </motion.div>
           )}
