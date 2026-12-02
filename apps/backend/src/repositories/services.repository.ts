@@ -218,6 +218,7 @@ export const ServiceCatalogRepository = {
   async findWithRepresentativeOffer(id: string): Promise<{
     id: string;
     serviceName: string;
+    description?: string | null;
     categoryGroup: string | null;
     basePrice: number;
     isActive: boolean;
@@ -225,7 +226,7 @@ export const ServiceCatalogRepository = {
   } | null> {
     const { rows } = await pool.query(
       `SELECT
-         c.id, c.service_name AS "serviceName", c.category_group AS "categoryGroup",
+         c.id, c.service_name AS "serviceName", c.description, c.category_group AS "categoryGroup",
          c.base_price AS "basePrice", c.is_active AS "isActive",
          o.duration_minutes AS "offerDurationMinutes", o.professional_id AS "offerProfessionalId"
        FROM service_catalog c
@@ -244,6 +245,7 @@ export const ServiceCatalogRepository = {
     return {
       id: row.id,
       serviceName: row.serviceName,
+      description: row.description ?? null,
       categoryGroup: row.categoryGroup,
       // NUMERIC llega como string de pg (sin type parser registrado) —
       // mismo guard que ya usa buildDocSyncParams en services.controller.ts.

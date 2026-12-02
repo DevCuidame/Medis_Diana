@@ -39,32 +39,7 @@ async function getAdminId(): Promise<string> {
 // que padres) en vez de varios t.after() separados — contra la BD real,
 // el orden (y solapamiento) de varios hooks resultó no ser fiable.
 
-test('createOffer: crear un operativo ya no llama a CuidameDoc ni devuelve docSync', async (t) => {
-  const locationId = await createTestLocation();
-
-  fetchMock(t, (url) => { throw new Error(`fetch inesperado: ${url}`); });
-
-  const req: any = {
-    body: {
-      serviceName: 'Operativo nuevo sin publicar', categoryGroup: '01 Consulta externa', basePrice: 100000, isActive: true,
-      locationId, offerType: 'appointment', title: 'Sesión', capacity: 1, durationMinutes: 30,
-      scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
-    },
-    user: { id: await getAdminId() },
-  };
-  const res = makeRes();
-  await createOffer(req, res);
-
-  const catalogId = res.body.data.offer.catalogId;
-  t.after(async () => {
-    await pool.query('DELETE FROM service_offers WHERE catalog_id = $1', [catalogId]);
-    await pool.query('DELETE FROM service_catalog WHERE id = $1', [catalogId]);
-    await pool.query('DELETE FROM locations WHERE id = $1', [locationId]);
-  });
-
-  assert.equal(res.statusCode, 201);
-  assert.equal(res.body.docSync, undefined);
-});
+// La publicación del operativo se prueba sin BD en operativoPublish.controller.test.ts.
 
 test('updateOffer: editar un campo relevante del operativo re-sincroniza los comerciales ya publicados', async (t) => {
   const locationId = await createTestLocation();

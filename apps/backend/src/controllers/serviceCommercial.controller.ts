@@ -9,6 +9,7 @@ import type { Request, Response } from 'express';
 import { ServiceCommercialRepository } from '@repositories/serviceCommercial.repository.js';
 import { ServiceCatalogRepository } from '@repositories/services.repository.js';
 import { syncCommercialToDoc } from '@services/commercialDocSync.service.js';
+import { syncOperativoToDoc } from '@services/operativoDocSync.service.js';
 import type { ServiceCommercialPublic } from '@medisdiana/shared-types';
 
 function isForeignKeyViolation(err: unknown): boolean {
@@ -53,6 +54,8 @@ export async function createCommercial(req: Request, res: Response): Promise<voi
     });
 
     const docSync = await syncCommercialToDoc(commercial, commercial.isActive);
+    // Si el comercial quedó publicado, el operativo se retira para no salir duplicado.
+    await syncOperativoToDoc(commercial.operativoId, { refresh: false });
     const refreshed = docSync.ok ? await ServiceCommercialRepository.findById(commercial.id) : commercial;
 
     res.status(201).json({ success: true, data: refreshed, docSync });
@@ -78,6 +81,9 @@ export async function updateCommercial(req: Request, res: Response): Promise<voi
     let docSync: { ok: boolean; error?: string } | undefined;
     if (docSyncRelevantFieldsChanged(before, updated)) {
       docSync = await syncCommercialToDoc(updated, updated.isActive);
+      for (const operativoId of new Set([before.operativoId, updated.operativoId])) {
+        await syncOperativoToDoc(operativoId, { refresh: false });
+      }
     }
 
     const refreshed = docSync?.ok ? await ServiceCommercialRepository.findById(id) : updated;
@@ -105,6 +111,8 @@ export async function deleteCommercial(req: Request, res: Response): Promise<voi
 
     const ok = await ServiceCommercialRepository.delete(id);
     if (!ok) { res.status(404).json({ success: false, error: 'Servicio comercial no encontrado' }); return; }
+    // Sin comercial, el operativo vuelve a publicarse por sí solo.
+    await syncOperativoToDoc(existing.operativoId, { refresh: false });
     res.json({ success: true, ...(docSync ? { docSync } : {}) });
   } catch (err: unknown) {
     res.status(500).json({ success: false, error: (err as Error).message });

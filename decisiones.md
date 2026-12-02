@@ -73,3 +73,7 @@ calendario.
 | 2026-08-05 | Sincronización de Servicios Medis → CuidameDoc: `ensureDocSync` (motor nuevo) crea/borra servicios en CuidameDoc al crear/editar/eliminar una oferta en el formulario admin, con precio real (antes solo quedaba en la base local de Medis). Backfill corrido una vez en producción. Detalle en [arquitectura.md](arquitectura.md#sincronización-de-servicios-medis--cuidamedoc-2026-08-05). |
 | 2026-07-09 | Añadido paso 0 "Selección de servicio" antes del calendario. `clinical_service_id` incluido en ambos POSTs. Resumen de form y card de éxito muestran el servicio elegido. `goBack` actualizado para navegar `service←calendar←slots←form`. Barra de progreso ahora 5 puntos. |
 | 2026-07-17 | Inventario con precio (backend real, antes localStorage) + Cotizaciones externas en Finanzas (`external_quotes`, flujo pendiente→confirmar/rechazar), para soportar la cotización del plan de tratamiento que arma CuidameDoc al cerrar una historia clínica. Detalle en [arquitectura.md](arquitectura.md#inventario-con-precio--panel-admin). |
+
+## El operativo vuelve a publicarse solo en CuidameDoc (2026-12-02)
+
+Se deshace en parte la regla del 2026-09-09 ("solo los comerciales publican"): un servicio operativo activo y con sesión se publica solo. No se publica si ya tiene un comercial publicado (lo representa el comercial) ni si otra fila del catálogo con el mismo nombre ya está publicada (la web crea un operativo por sesión repetida). Ver `apps/backend/src/services/operativoDocSync.service.ts`.

@@ -18,6 +18,7 @@ import { UserMembershipRepository } from '@repositories/user-membership.reposito
 import { DiscountRepository } from '@repositories/discount.repository.js';
 import { sendServicePaymentConfirmation } from '@utils/email.util.js';
 import { resyncPublishedCommercialsForOperativo } from '@services/commercialDocSync.service.js';
+import { syncOperativoToDoc } from '@services/operativoDocSync.service.js';
 import type {
   ServiceOffersFilter,
   ResolveBookingRequestPayload,
@@ -183,7 +184,10 @@ export async function createOffer(req: Request, res: Response): Promise<void> {
     // 2. Create Offer
     const offer = await ServiceOfferRepository.create(payload, adminId);
 
-    res.status(201).json({ success: true, data: { offer } });
+    // 3. El operativo se publica solo en CuidameDoc (ver operativoDocSync.service.ts)
+    const docSync = await syncOperativoToDoc(catalogEntry.id, { refresh: false });
+
+    res.status(201).json({ success: true, data: { offer }, docSync });
   } catch (err: unknown) {
     const msg = (err as Error).message;
     const status = msg.includes('supera la del salón') ? 400 : 500;
@@ -248,22 +252,19 @@ export async function updateOffer(req: Request, res: Response): Promise<void> {
     // 2. Update the rest of the offer fields
     const offer = await ServiceOfferRepository.update(offerId, { ...payload, catalogId: catalogId ?? undefined });
 
-    // 3. Re-sincronizar en CuidameDoc los comerciales YA PUBLICADOS de este
-    //    operativo — el operativo mismo no publica nada por sí solo (eso lo
-    //    decide el toggle "Estado del servicio" de cada comercial, no este
-    //    endpoint). Mismas condiciones que antes decidían el delete+create
-    //    directo del operativo: un cambio real de campo relevante de
-    //    catálogo, o un cambio de duración/médico asignado (campos de la
-    //    oferta) — así reasignar la oferta a otro médico o cambiarle la
-    //    duración también actualiza lo que ven los comerciales publicados.
+    // 3. Re-sincronizar en CuidameDoc: los comerciales ya publicados de este operativo y el
+    //    operativo mismo. Solo ante un cambio real de un campo relevante del catálogo, de la
+    //    duración o del médico asignado (el toggle de estado de la oferta no re-sincroniza).
     const professionalChanged = offer?.professional?.id !== existingOffer.professional?.id;
     let commercialResyncs: Array<{ id: string; ok: boolean; error?: string }> | undefined;
+    let docSync: { ok: boolean; error?: string } | undefined;
     if (offer?.catalogId && ((catalogTouched && docSyncRelevantFieldsChanged(catalogBefore, offer.catalog)) || offer.durationMinutes !== existingOffer.durationMinutes || professionalChanged)) {
       const results = await resyncPublishedCommercialsForOperativo(offer.catalogId);
       if (results.length > 0) commercialResyncs = results;
+      docSync = await syncOperativoToDoc(offer.catalogId, { refresh: true, previousName: catalogBefore?.serviceName });
     }
 
-    res.json({ success: true, data: { offer }, ...(commercialResyncs ? { commercialResyncs } : {}) });
+    res.json({ success: true, data: { offer }, ...(docSync ? { docSync } : {}), ...(commercialResyncs ? { commercialResyncs } : {}) });
   } catch (err: unknown) {
     const msg = (err as Error).message;
     const status = msg.includes('supera la del salón') ? 400 : 500;
@@ -278,16 +279,17 @@ export async function deleteOffer(req: Request, res: Response): Promise<void> {
     const existing = await ServiceOfferRepository.findById(id);
     if (!existing) { res.status(404).json({ success: false, error: 'Oferta no encontrada' }); return; }
 
-    // deleteAndCountRemaining también cuenta las ofertas restantes del mismo
-    // catálogo (con row lock, para que deletes concurrentes de ofertas
-    // hermanas — p.ej. handleDeleteGroup's Promise.all — serialicen en vez de
-    // pisarse) — ya no se usa ese conteo aquí (el operativo dejó de publicar
-    // en CuidameDoc por sí solo), pero el borrado en sí sigue necesitando la
-    // misma transacción/lock.
-    const { deleted } = await ServiceOfferRepository.deleteAndCountRemaining(id, existing.catalogId);
+    // Borrado + conteo en una transacción con row lock del catálogo, para que deletes
+    // concurrentes de sesiones hermanas serialicen. Sin sesiones, el operativo se retira.
+    const { deleted, remaining } = await ServiceOfferRepository.deleteAndCountRemaining(id, existing.catalogId);
     if (!deleted) { res.status(404).json({ success: false, error: 'Oferta no encontrada' }); return; }
 
-    res.json({ success: true, data: null });
+    let docSync: { ok: boolean; error?: string } | undefined;
+    if (existing.catalogId && remaining === 0) {
+      docSync = await syncOperativoToDoc(existing.catalogId, { refresh: false });
+    }
+
+    res.json({ success: true, data: null, ...(docSync ? { docSync } : {}) });
   } catch (err: unknown) {
     res.status(500).json({ success: false, error: (err as Error).message });
   }
